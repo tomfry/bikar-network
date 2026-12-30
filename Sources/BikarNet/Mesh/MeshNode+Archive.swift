@@ -186,15 +186,19 @@ extension MeshNode {
         return (p.relay.flatMap { peers[$0] }?.endpoint ?? p.endpoint)?.site
     }
 
+    /// An archive server the operator named (`MeshConfig.archivePeers`): its greeting's word alone gets it no more than a
+    /// device.
+    private func isTrustedArchive(_ key: Data) -> Bool { peers[key]?.archives == true && config.archivePeers.contains(key) }
+
     /// Whether a record for a slot that's empty may be taken from a peer, as far as its place's day goes.
     func hasDayLeft(_ key: Data, now: Double) -> Bool {
         guard let site = place(of: key) else { return true }
-        return peers[key]?.archives == true ? archive.newFromServers.peek(site, now: now) : archive.newFromSite.peek(site, now: now)
+        return isTrustedArchive(key) ? archive.newFromServers.peek(site, now: now) : archive.newFromSite.peek(site, now: now)
     }
 
     func chargeDay(_ key: Data, now: Double) {
         guard let site = place(of: key) else { return }
-        if peers[key]?.archives == true { _ = archive.newFromServers.take(site, now: now) } else { _ = archive.newFromSite.take(site, now: now) }
+        if isTrustedArchive(key) { _ = archive.newFromServers.take(site, now: now) } else { _ = archive.newFromSite.take(site, now: now) }
     }
 
     // MARK: Sending

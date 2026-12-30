@@ -29,7 +29,7 @@ sender, so a relay can't change what it carries; it stores no rides and runs not
 ```
 bikar-relay [--port 46881] [--relay-kbps 1024] [--links 1000] [--name "…"] [--network main|test]
             [--seed host:port,…] [--state <folder>] [--status-every 60]
-            [--archive [--archive-gb 2] [--tally-key <64 hex digits>,…]]
+            [--archive [--archive-gb 2] [--archive-peer <64 hex digits>,…] [--tally-key <64 hex digits>,…]]
 ```
 
 As a service its options are in `/etc/default/bikar-relay` (then `sudo systemctl restart bikar-relay`), and stay there
@@ -62,6 +62,10 @@ hand it their records, and it copies other archive servers' and they copy its.
   stops the ledger at half of it, rather than be stopped itself.
 - **From whom.** A device's own records only, and at most 10,000 new ones a day from one address. When it's full it lets
   go strangers' records before those of riders it has met (`known.bin`, beside the ledger).
+- **Other archive servers.** It finds them on the network and they copy each other with nothing to set up. Anyone can say
+  they run one, so it takes at most 10,000 new records a day from one address unless you name the server's key with
+  `--archive-peer` (then 500,000). Name those you know: a new server catching up with a big ledger needs it. A relay's
+  key is on the first line it prints when it starts.
 - **Tallies.** Tally servers (the maintainers' keys, and those the map gallery names) write far more records than a
   rider. Name their keys with `--tally-key` so it keeps all of theirs; without them, it keeps the first 5,000 of each,
   as it would anyone's.

@@ -31,6 +31,8 @@ let usage = """
                           the slots the protocol gives them, in the state folder, copied to and from other archive
                           servers; it's held in memory too, so keep --archive-gb under half the server's memory
       --archive-gb <n>    the most the ledger may take on disk (default 2)
+      --archive-peer <hex> archive servers you trust, by their keys, comma-separated: their records are copied at full
+                          speed (any other's at 10,000 new ones a day)
       --tally-key <hex>   tally servers' keys whose daily totals it keeps too, comma-separated
 
     """
@@ -58,10 +60,13 @@ guard let links = Int(opt("--links") ?? "1000"), links > 0 else { fail("--links 
 guard let every = Double(opt("--status-every") ?? "60"), every >= 5 else { fail("--status-every is 5 seconds or more") }
 let archive = args.contains("--archive")
 guard let archiveGB = Double(opt("--archive-gb") ?? "2"), archiveGB > 0 else { fail("--archive-gb is a number of gigabytes") }
-let tallyKeys = Set((opt("--tally-key") ?? "").split(separator: ",").map { s -> Data in
-    guard let k = Data(hex: String(s)), k.count == 32 else { fail("--tally-key takes 64-hex-digit keys") }
-    return k
-})
+func keys(_ name: String) -> Set<Data> {
+    Set((opt(name) ?? "").split(separator: ",").map { s -> Data in
+        guard let k = Data(hex: String(s)), k.count == 32 else { fail("\(name) takes 64-hex-digit keys") }
+        return k
+    })
+}
+let tallyKeys = keys("--tally-key"), archivePeers = keys("--archive-peer")
 let seeds = (opt("--seed") ?? "").split(separator: ",").map { s -> Endpoint in
     guard let e = Endpoint(String(s)) else { fail("--seed takes host:port (an address, e.g. 203.0.113.7:46881)") }
     return e
@@ -105,6 +110,7 @@ if archive {
     policy.limits.maxRecords = bytes / 400
     config.archive = policy
     config.archives = true
+    config.archivePeers = archivePeers
     config.archiveDirectory = state.folder.appendingPathComponent("archive", isDirectory: true)
 }
 
@@ -116,7 +122,7 @@ do {
 }
 node.onCache = { state.save(cache: $0) }
 node.start()
-print("bikar-relay \(identity.shortID) \"\(name)\" on \(network), UDP \(node.port), carrying up to \(kbps) kbit/s"
+print("bikar-relay \(identity.shortID) \"\(name)\" (key \(identity.publicKey.hex)) on \(network), UDP \(node.port), carrying up to \(kbps) kbit/s"
       + (archive ? ", keeping the ledger (up to \(archiveGB) GB\(tallyKeys.isEmpty ? "" : ", \(tallyKeys.count) tally keys"))" : "")
       + "; state in \(state.folder.path)")
 

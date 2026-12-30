@@ -102,4 +102,36 @@ final class AbuseTests: XCTestCase {
         XCTAssertGreaterThan(carried(Wire.seal(.presence, payload: Data(count: 60), link: 9, counter: 1, secret: secret)), 0)
         XCTAssertGreaterThan(carried(hello(a.node.identity, time: time, addresses: [])), 0)
     }
+
+    // MARK: The ledger
+
+    private func ledger(_ change: (inout ArchivePolicy) -> Void = { _ in }) -> ArchivePolicy {
+        var p = ArchivePolicy(topics: [5]) { _, body, _ in body }
+        p.budgets.offerWait = 1...2
+        change(&p)
+        return p
+    }
+
+    func testSayingItsAnArchiveServerGetsAPeerNoMoreOfTheLedger() throws {
+        for named in [false, true] {
+            let sim = SimNet()
+            defer { sim.stop() }
+            let id = Identity.generate(bits: 8)
+            let s = try sim.add("S", role: .relay) {
+                $0.archive = ledger { $0.limits.newPerSiteDay = 50; $0.limits.newPerServerDay = 2500 }
+                $0.archives = true
+                if named { $0.archivePeers = [id.publicKey] }
+            }
+            let m = try sim.add("M", seeds: [s], identity: id) { $0.archive = ledger(); $0.archives = true }
+            sim.run(until: { s.isLinked(to: m) }, limit: 5, "linked")
+            sim.queue.sync {
+                _ = m.node.archiveImport((0..<300).map {
+                    MeshNode.sign(GossipItem(topic: 5, channel: 0, body: Data("r\($0)".utf8)), identity: Identity(privateKey: .init(), nonce: 0), time: UInt64(sim.clock.t * 1000))
+                })
+            }
+            sim.run(200)
+            print("records from a self-styled archive server (named by the operator: \(named)): \(s.node.snapshot().archive.stored)")
+            XCTAssertEqual(s.node.snapshot().archive.stored, named ? 300 : 50, "named by the operator: \(named)")
+        }
+    }
 }

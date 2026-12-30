@@ -57,6 +57,10 @@ public struct MeshConfig: Sendable {
     /// requests for them (greeting flag 32). Off, a node with `archive` is a device: it keeps its own records in an
     /// outbox and offers them to archive servers (flag 64). Needs `archive`.
     public var archives = false
+    /// The archive servers this one trusts, by their 32-byte keys: only they may fill as many slots a day as
+    /// `ArchiveLimits.newPerServerDay`. Any peer can say it's an archive server (it's only a flag), so one that isn't
+    /// here is still copied from, as far as a device's day goes (`newPerSiteDay`).
+    public var archivePeers: Set<Data> = []
     /// Where the ledger (or the outbox) is kept: a folder for each network is made inside it. Nil keeps it in memory
     /// only (a test, or a node that starts afresh each time).
     public var archiveDirectory: URL?
