@@ -168,4 +168,50 @@ final class AbuseTests: XCTestCase {
             XCTAssertEqual(s.node.snapshot().defence.peersBanned, 0)
         }
     }
+
+    // MARK: Messages
+
+    private func item(_ i: Int, by id: Identity, _ sim: SimNet, body: Int = 200) -> Data {
+        MeshNode.sign(GossipItem(topic: 5, scope: [.durable], channel: 1, body: Data("item \(i)".utf8) + Data(count: body)), identity: id, time: UInt64(sim.clock.t * 1000) + UInt64(i % 1000))
+    }
+
+    func testANewWriterForEveryMessageGetsALinkNoFurther() throws {
+        let sim = SimNet()
+        defer { sim.stop() }
+        let v = try sim.add("V"), w = try sim.add("W", seeds: [v]), m = try sim.add("M", seeds: [v])
+        for (i, n) in [v, w].enumerated() { n.node.setLocal(channel: 1, position: Float(i * 10), presence: Data(n.name.utf8)) }
+        m.node.setLocal(channel: 1, position: 3000, presence: Data("M".utf8))
+        sim.run(until: { v.isLinked(to: m) && v.isLinked(to: w) }, limit: 10, "linked")
+        for second in 0..<30 {
+            sim.queue.sync {
+                for i in 0..<40 { m.node.sendLink(.gossip, Data([3]) + item(second * 40 + i, by: Identity(privateKey: .init(), nonce: 0), sim), to: v.key) }
+            }
+            // A rider they know goes on being heard.
+            if second % 5 == 0 { w.node.publish(topic: 5, body: Data("W \(second)".utf8), scope: [.durable]) }
+            sim.run(1)
+        }
+        print("1200 messages by 1200 made-up writers: V took \(v.items.get.count), W took \(w.items.get.count)")
+        XCTAssertLessThan(v.items.get.count, 400)
+        XCTAssertLessThan(w.items.get.count, 400)
+        sim.run(5)
+        XCTAssertEqual(v.items.get.filter { $0.from == w.key }.count, 6)
+        XCTAssertEqual(v.node.snapshot().defence.peersBanned, 0, "whoever passes on strangers' items isn't cut off for it")
+    }
+
+    func testALateJoinerStillCatchesUpOnAHundredsStrongRace() throws {
+        let sim = SimNet()
+        defer { sim.stop() }
+        let relay = try sim.add("relay", role: .relay)
+        sim.queue.sync {
+            for i in 0..<300 {
+                let raw = item(i, by: Identity(privateKey: .init(), nonce: 0), sim)
+                guard let env = Wire.peek(raw) else { return XCTFail() }
+                _ = relay.node.store.insert(id: GossipStore.id(of: raw), raw: raw, channel: 1, everywhere: false, durable: true, time: env.time, now: sim.clock.t, writer: env.sender, copyOf: nil)
+            }
+        }
+        let late = try sim.add("late", seeds: [relay])
+        late.node.setLocal(channel: 1, position: 50, presence: Data("late".utf8))
+        let took = sim.run(until: { late.items.get.count == 300 }, limit: 120, "every message, though it has met none of their writers")
+        print("a late joiner with one link had 300 messages by 300 writers in \(took) s")
+    }
 }

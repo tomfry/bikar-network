@@ -22,7 +22,8 @@ import Foundation
 //   address it hasn't proved it's at gets nothing but pings (`MeshNode+Links`).
 // - Items are limited per link before their signatures are checked, and per writer once they have been (so nobody can
 //   spend, or be blamed for, what another only signed long ago or never signed). One identity can't fill the network with
-//   messages, and every node enforces it: spam dies one hop out.
+//   messages, and every node enforces it: spam dies one hop out. A key costs nothing to sign with (only a greeting shows its
+//   proof of work), so a link can bring us only so many writers we've never met.
 // - Peers that send what no honest node would (forged items, floods) collect points; at 100 they're cut off and
 //   ignored for ten minutes. Only packets that passed their link code count, so nobody can get an honest peer
 //   cut off by forging packets in its name.
@@ -102,6 +103,10 @@ extension MeshNode {
         /// playing them back), which so can't use up what the writer has for the race it's in.
         var writers = RateTable<Data>(rate: 0.5, burst: 40, capacity: 20_000)
         var writersCatchingUp = RateTable<Data>(rate: 0.5, burst: 100, capacity: 20_000)
+        /// Items by writers we haven't met, by the link that brings them.
+        var newWriters = RateTable<Data>(rate: 4, burst: 200, capacity: 8192)
+        /// Writers we've taken an item from, and when they were last heard: met, whoever brings their next one.
+        var writersMet: [Data: Double] = [:]
         var writerDrops: [Data: (count: Int, since: Double)] = [:]
         var muted: [Data: Double] = [:]
         var scores: [Data: (points: Double, at: Double)] = [:]
@@ -319,7 +324,9 @@ extension MeshNode {
     /// whoever sent this may only have put its name on it.)
     func mayCheckItem(writer: Data, from link: Data, now: Double) -> Bool {
         if isMuted(writer, now) { return refuseItem() }
-        guard defences.linkItems.take(link, now: now), defences.itemChecks.take(now: now) else { return refuseItem() }
+        // One we've met: linked or greeted (it has done its proof of work), or its items have come before.
+        let met = writer == link || peers[writer]?.card != nil || defences.writersMet[writer] != nil
+        guard defences.linkItems.take(link, now: now), met || defences.newWriters.take(link, now: now), defences.itemChecks.take(now: now) else { return refuseItem() }
         return true
     }
 
@@ -327,6 +334,7 @@ extension MeshNode {
     /// sending new ones over it is muted for ten minutes (old ones being caught up on don't count: they're the network
     /// catching up, not the writer, and have an allowance of their own).
     func chargeWriter(_ writer: Data, time: UInt64, now: Double) -> Bool {
+        defer { meetWriter(writer, now: now) }
         guard abs(wall() - Double(time) / 1000) < 30 else { return defences.writersCatchingUp.take(writer, now: now) || refuseItem() }
         if defences.writers.take(writer, now: now) { return true }
         defences.stats.itemsRefused += 1
@@ -341,6 +349,11 @@ extension MeshNode {
             if peers[writer]?.linked == true { penalise(writer, Self.banPoints, now: now) }
         }
         return false
+    }
+
+    private func meetWriter(_ writer: Data, now: Double) {
+        if defences.writersMet[writer] == nil, defences.writersMet.count >= 20_000 { defences.writersMet = [:] }
+        defences.writersMet[writer] = now
     }
 
     func refuseItem() -> Bool {
@@ -414,6 +427,9 @@ extension MeshNode {
         defences.relayReplies.tidy(now: now)
         defences.linkItems.tidy(now: now)
         defences.writers.tidy(now: now)
+        defences.newWriters.tidy(now: now)
+        // As long as the network keeps their items.
+        defences.writersMet = defences.writersMet.filter { now - $0.value < 1200 }
     }
 }
 
