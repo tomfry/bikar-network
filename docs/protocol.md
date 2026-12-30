@@ -95,7 +95,7 @@ signed Bikar packet and `B1 4C` a link packet.
 
 ## 4. Packets
 
-There are two forms. Both are kept under 1,200 bytes.
+There are two forms. Both are kept under 1,200 bytes, but for a big item (a hide list may hold 8 KB).
 
 **Signed packets** can be checked by anyone, however they arrived. Greetings and items are signed:
 
@@ -855,7 +855,7 @@ to **12** (2.7; before, 12 everywhere).
     machine, counts once;
   - when a valid `HideList` lists the key or the name's hash.
 - **Hide lists.** A `HideList` is valid when its `signature` (Ed25519 over `signedBytes`) verifies against one of
-  `ModerationBook.maintainerKeys`. Newer versions replace older ones.
+  `HideList.maintainerKeys`. Newer versions replace older ones.
   ```
   {"entries": [{"action": "hideName", "key": "<64 hex>", "nameHash": "<16 hex>"}],
    "issued": 1800000000, "maintainer": "<64 hex>", "signature": "<128 hex>", "version": 7,
@@ -908,7 +908,8 @@ would otherwise stop on a hostile peer's 10^300.
 - **Hide who's riding.** Anyone can look up the network's DHT topic and see the addresses announcing it.
 - **Open ports on routers itself** (UPnP, NAT-PMP). It would make more home devices reachable.
 - **No encryption, only signatures.** Ride data is meant to be shared with riders on the same map, so packets are
-  authenticated but not encrypted. They carry no secrets.
+  authenticated but not encrypted. They hold what a rider shows others (a name, a weight, a position) and the sender's IP
+  address, so an app should put nothing in them its rider wouldn't show a stranger.
 - **Guarantee the time.** The network clock (section 6) is as right as the clocks of the riders a node is linked to. If
   most of them are wrong the same way, so is it; a rider on a version before 2.8 whose clock is wrong is only put half
   right.

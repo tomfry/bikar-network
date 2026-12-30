@@ -77,7 +77,7 @@ Position updates are 67 bytes on the wire.
   none on the network, peers behind strict networks can't join.
 
 It does not encrypt. Packets are authenticated, not hidden, and anyone can look up the network's DHT topic and see
-the addresses announcing it.
+the addresses announcing it. Peers pass on each other's addresses too: that's how they meet.
 
 ## Tests
 

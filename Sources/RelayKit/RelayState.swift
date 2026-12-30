@@ -61,7 +61,7 @@ public struct RelayState: Sendable {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
-        if let d = try? e.encode(tally) { try? write(d, to: file("tally.json"), mode: 0o644) }
+        if let d = try? e.encode(tally) { try? write(d, to: file("tally.json"), mode: 0o600) }
     }
 
     /// Writes beside the file and moves it into place, so a crash never leaves half a file.

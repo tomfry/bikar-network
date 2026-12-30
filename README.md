@@ -10,7 +10,7 @@ network; anything that speaks the protocol can ride alongside it, and anyone can
 
 | | What it is |
 |---|---|
-| **BikarNet** | The network itself, with no cycling in it: finding peers (Mainline DHT, Bonjour, peer exchange), linking through NATs (hole punching, relays through other peers, IPv6 and NAT64), each peer's presence to the peers near it, signed messages that reach everyone they concern (and the durable ones, peers who were offline), and an archive for records. Identities are keys with a proof of work, links are authenticated, and everything a peer says is signed. Nothing is encrypted: what riders share is meant for the riders around them, and carries no secrets. |
+| **BikarNet** | The network itself, with no cycling in it: finding peers (Mainline DHT, Bonjour, peer exchange), linking through NATs (hole punching, relays through other peers, IPv6 and NAT64), each peer's presence to the peers near it, signed messages that reach everyone they concern (and the durable ones, peers who were offline), and an archive for records. Identities are keys with a proof of work, links are authenticated, and everything a peer says is signed. Nothing is encrypted: what riders share is meant for the riders around them ("What others can see", below). |
 | **BikarWire** | What Bikar's apps say over it: a rider's card, their state on the road, the signed messages that make up races (crossings, results, laps, starts, reports, ratings, the maintainers' hide list), how far each kind travels, what a plausible one looks like, and the ledger's records and the slots they fill. Speak it to ride with Bikar's riders. |
 | **bikar-relay** | A relay for a server with a public address (Linux or a Mac): it links to anyone who greets it and carries riders who can't link to each other, and with `--archive` keeps the ledger as an archive server. `RelayKit` is its library. |
 
@@ -41,6 +41,23 @@ node.publish(topic: 7, body: myMessage, scope: [.durable])       // a signed mes
 speak BikarWire (`PeerCard`, `RiderState`, `GameTopic` and the messages): a card your riders' devices accept, and the
 messages that make up races. A fork with rules of its own should use a network name of its own, so it never meets
 riders it doesn't agree with.
+
+## What others can see
+
+Riders' devices talk to each other directly, so taking part means being seen:
+
+- **Your IP address.** Every device yours links to sees it, as it would on any direct connection, and tells other devices
+  so that they can link to you too. It's also announced on BitTorrent's public DHT, where anyone who looks up Bikar's
+  network can find it, with nothing to say whose it is.
+- **Your card and your ride.** Devices you're linked to get your name, flag, kit, category and weight (rider and bike,
+  rounded to 2 kg), your age band if you gave one, and, as you ride, your position, speed, power and cadence.
+- **Your results.** Results, best laps, ratings and ride totals are signed with your key and passed on. Volunteers'
+  archive servers keep them for good and copy them to each other: once sent, there's no way to call them back.
+- **Nothing is encrypted.** Packets are signed or coded, so nobody can change them, but anyone on the path (a relay, a Wi-Fi
+  network, an internet provider) can read them.
+
+An app built on this package decides what goes in its card, its presence and its messages. Put nothing in them you
+wouldn't show a stranger.
 
 ## Running a relay
 
@@ -74,8 +91,7 @@ Bikar's app (iPhone, iPad and Mac), Bikar Server (a Mac app that relays, watches
 ## Contributing, and security
 
 Bikar's [CONTRIBUTING.md](https://github.com/tomfry/bikar/blob/main/CONTRIBUTING.md) covers this repository too. Please
-report a security problem privately, as Bikar's [SECURITY.md](https://github.com/tomfry/bikar/blob/main/SECURITY.md)
-says, never in a public issue.
+report a security problem privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
 
 ## Status
 

@@ -13,7 +13,8 @@ import Musl
 
 // bikar-relay: a Bikar network relay for a server. It joins the network as a volunteer node, links to anyone who
 // greets it, and relays for riders who can't link to each other directly. It needs a public address and its UDP port
-// open to the internet (docs/relay.md has the steps for Oracle Cloud). It stores no rides and runs nothing a peer sends.
+// open to the internet (docs/relay.md has the steps for Oracle Cloud). It stores no rides (unless
+// it's told to keep the ledger) and runs nothing a peer sends.
 
 let usage = """
     bikar-relay: a relay for Bikar's network, for a server with a public address.

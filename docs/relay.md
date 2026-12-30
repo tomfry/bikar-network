@@ -1,13 +1,14 @@
 # bikar-relay
 
-A relay for Bikar's network, for a server: the part of Bikar Server that helps riders connect, with no window, bots
-or ledger. It runs on Linux (or a Mac), uses a little memory and almost no processor, and needs one thing a home
-connection often can't give: a **public address with its UDP port open to the internet**.
+A relay for Bikar's network, for a server: the part of Bikar Server that helps riders connect, with no window or bots
+(and no ledger, unless you ask for one). It runs on Linux (or a Mac), uses a little memory and almost no processor, and
+needs one thing a home connection often can't give: a **public address with its UDP port open to the internet**.
 
 Bikar has no company servers. Riders' phones find each other on BitTorrent's DHT and link directly, punching through
 their routers. Riders on strict networks (some mobile data, offices, carrier-grade NAT) can't punch through to each
-other, so they link to a relay that anyone can reach, and it passes their packets on. Every packet is signed by its
-sender, so a relay can't change what it carries; it stores no rides and runs nothing a peer sends it.
+other, so they link to a relay that anyone can reach, and it passes their packets on. Every packet is signed or coded by its
+sender, so a relay can't change what it carries. It stores no rides unless you turn on `--archive`, and runs nothing a
+peer sends it.
 
 ## What it does
 
@@ -71,6 +72,32 @@ hand it their records, and it copies other archive servers' and they copy its.
   as it would anyone's.
 - Its status line adds the records held, their size, how many it has taken in and the archive servers it's linked to.
 
+## What a relay keeps, and how to delete it
+
+Everything is in the state folder (`/var/lib/bikar-relay` as a service, else `~/.bikar-relay`), which only the relay's own
+user can read:
+
+| File | What's in it |
+|---|---|
+| `identity` | The relay's own key |
+| `tally.json` | What it has carried, today and since it started: totals, and the first 16 digits of the key of each rider carried |
+| `network-cache.json` | Addresses to start from next time: DHT nodes, and up to 24 relays and riders' devices that relay (their IP addresses) |
+| `archive/` | Only with `--archive`: riders' signed records (results, best laps, ratings, ride totals), and `known.bin`, the keys of riders it has met |
+
+While it runs it also holds, in memory, the IP address, card and position of everyone linked to it, and the last 20
+minutes' messages. They go when it stops. Its status lines, in the system's log, are totals: no names or riders' addresses.
+
+To delete it all but the key, so that it's still the same relay:
+
+```
+sudo systemctl stop bikar-relay
+sudo sh -c 'cd /var/lib/bikar-relay && rm -rf tally.json network-cache.json archive'
+sudo systemctl start bikar-relay
+```
+
+Delete `identity` too and it starts again as a new relay. Records in a deleted `archive/` are still on the archive servers
+that copied them, and it copies them back if it's started with `--archive` again.
+
 ## Building it
 
 On a Mac (to try it): `swift build -c release --product bikar-relay` in the repository's top folder.
@@ -103,7 +130,7 @@ On Linux itself, with Swift installed (swift.org/install/linux): `swift build -c
    UK), on that VCN's public subnet with a public IPv4 address, and your SSH public key. Free Ampere machines are often
    "out of capacity" in one availability domain and not in another: try each. Changing the availability domain can
    switch the shape to a paid one: check it says Always Free-eligible before you create it.
-4. **Copy it over and install it:**
+4. **Copy it over and install it** (check a package you downloaded against the SHA-256 beside it: `shasum -a 256 <file>`):
    ```
    scp -r bikar-relay deploy ubuntu@<address>:
    ssh ubuntu@<address> sudo sh deploy/install.sh

@@ -12,8 +12,8 @@ public enum BikarNetwork {
     /// The swarm simulator and tests ride here, so fake riders never appear to real ones.
     public static let test = "bikar-test-2"
     public static let appVersion = "bikar/1.1"
-    /// Always-on nodes to greet first, by name ("host:port"). Empty until volunteers run some (`bikar node`): a
-    /// phone then starts from the DHT and from the relay-capable peers it remembers from its last ride.
+    /// Always-on nodes to greet first, by name ("host:port"). There are none: a
+    /// phone starts from the DHT and from the relay-capable peers it remembers from its last ride.
     public static let seedHosts: [String] = []
 }
 

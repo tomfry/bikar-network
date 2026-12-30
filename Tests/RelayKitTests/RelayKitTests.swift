@@ -57,6 +57,9 @@ final class RelayKitTests: XCTestCase {
         XCTAssertTrue(a.meetsWork())
         let mode = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("identity").path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
+        // So is the tally, which has riders' keys in it.
+        state.save(tally: RelayTally())
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("tally.json").path)[.posixPermissions] as? Int, 0o600)
         var t = RelayTally()
         t.add(now: Date(), seconds: 5, bytes: 123, carriedBy: [:], riders: [])
         state.save(tally: t)
