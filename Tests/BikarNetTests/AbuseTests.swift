@@ -134,4 +134,38 @@ final class AbuseTests: XCTestCase {
             XCTAssertEqual(s.node.snapshot().archive.stored, named ? 300 : 50, "named by the operator: \(named)")
         }
     }
+
+    func testOffersThatComeToNothingDontKeepRealRecordsOut() throws {
+        for (attack, samePlace) in [(false, false), (true, false), (true, true)] {
+            let sim = SimNet()
+            defer { sim.stop() }
+            let s = try sim.add("S", role: .relay) { $0.archive = ledger(); $0.archives = true; $0.maxLinks = 1000 }
+            let bad = try (0..<64).map { i in try sim.add("M\(i)", seeds: [s]) { $0.archive = ledger() } }
+            sim.run(5)
+            if samePlace {
+                let home = Endpoint(v4: 0x2D66_0001, port: 0)
+                sim.queue.sync { for (i, b) in bad.enumerated() { s.node.peers[b.key]?.endpoint = Endpoint(high: home.high, low: home.low, port: UInt16(1000 + i)) } }
+            }
+            let honest = try sim.add("H", seeds: [s]) { $0.archive = ledger() }
+            for i in 0..<100 { XCTAssertNotNil(honest.node.record(GossipItem(topic: 5, channel: 0, body: Data("r\(i)".utf8)))) }
+            var rng = SplitMix64(seed: 1)
+            var done: Int?
+            for second in 1...150 where done == nil {
+                if attack {
+                    sim.queue.sync {
+                        for b in bad { for _ in 0..<2 {
+                            let list = (0..<40).map { _ in ArchiveStore.Entry(slot: ArchiveSlot(hi: rng.next(), lo: rng.next()), version: 5) }
+                            b.node.sendLink(.ledgerOffer, ArchiveWire.offer(list), to: s.key)
+                        } }
+                    }
+                }
+                sim.run(1)
+                if s.node.snapshot().archive.stored == 100 { done = second }
+            }
+            let a = s.node.snapshot().archive
+            print("empty offers from 64 links: \(attack) (one place: \(samePlace)); an honest device's 100 records kept: \(a.stored), all by \(done.map(String.init) ?? "never") s")
+            XCTAssertEqual(a.stored, 100, "attack \(attack), from one place \(samePlace)")
+            XCTAssertEqual(s.node.snapshot().defence.peersBanned, 0)
+        }
+    }
 }

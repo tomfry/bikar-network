@@ -68,6 +68,10 @@ public struct ArchiveBudgets: Sendable {
     public var intakePerSecond: Double = 200
     public var intakePerLink: Double = 20
     public var maxWaitingOffers = 64
+    /// Records a link may have been asked for and not sent: past that its offers aren't taken up. Each it sends pays for
+    /// two, and one is forgiven every ten seconds (packets do get lost).
+    public var unansweredPerLink: Double = 80
+    public var forgivenPerSecond: Double = 0.1
 
     // An archive server answering others' requests.
     /// Packets a second sent in answer to digests, entries and gets, in all and to any one link.

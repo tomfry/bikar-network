@@ -5,7 +5,8 @@ import Foundation
 // - **Intake.** An offer (slots and versions, from a device or another server) is answered at once with what's
 //   already held: an ack for the same version, and an offer back of a newer one. What it lacks waits its turn, and is
 //   asked for (want) only as fast as the intake budget allows: so many records a second in all, and from any one link.
-//   With too many offers waiting, an offer is told busy, with a wait worked out from the queue.
+//   With too many offers waiting (in all, or from one place), an offer is told busy, with a wait worked out from the
+//   queue. So is one from a link that hasn't sent what it was asked for before.
 // - **Serving.** Requests (digests, a leaf's entries, wants) are answered only as fast as the serve budget allows, in
 //   packets a second in all and to any one link. Beyond it, the rest of the answer is busy.
 // - **News.** Every few seconds, the slots newly kept go to the other linked archive servers as offers, and they ask
@@ -43,6 +44,7 @@ extension MeshNode {
             lack = lack.filter { archive.store.record(at: $0.key) != nil }
             if lack.isEmpty { return sendBusy(.ledgerOffer, seconds: 3600, to: key) }
         }
+        guard archive.offerCredit.peek(key, now: now) else { return sendBusy(.ledgerOffer, seconds: 60, to: key) }
         if let i = archive.waiting.firstIndex(where: { $0.from == key }) {
             // One offer waiting per link: a later one joins it.
             var w = archive.waiting[i]
@@ -54,7 +56,8 @@ extension MeshNode {
             archive.waiting[i] = w
             return
         }
-        guard archive.waiting.count < archive.budgets.maxWaitingOffers else {
+        let most = archive.budgets.maxWaitingOffers, here = place(of: key)
+        guard archive.waiting.count < most, archive.waiting.filter({ place(of: $0.from) == here }).count < max(most / 4, 1) else {
             sendBusy(.ledgerOffer, seconds: intakeWait(), to: key)
             return
         }
@@ -86,11 +89,17 @@ extension MeshNode {
                     continue
                 }
                 guard archive.intakeLink.peek(w.from, now: now) else { break }
+                // It hasn't sent what it was asked for: its place goes to another, and it can offer the rest again.
+                guard archive.offerCredit.peek(w.from, now: now) else {
+                    k = w.slots.count
+                    break
+                }
                 guard archive.intake.take(now: now) else {
                     outOfBudget = true
                     break
                 }
                 _ = archive.intakeLink.take(w.from, now: now)
+                _ = archive.offerCredit.take(w.from, now: now)
                 asked.append(s)
                 k += 1
             }

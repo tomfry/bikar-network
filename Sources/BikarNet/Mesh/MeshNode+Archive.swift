@@ -181,7 +181,7 @@ extension MeshNode {
     // MARK: How much is taken from where
 
     /// Where a peer's records come from, for its day's allowance (a peer behind a relay counts as the relay's place).
-    private func place(of key: Data) -> Endpoint? {
+    func place(of key: Data) -> Endpoint? {
         guard let p = peers[key] else { return nil }
         return (p.relay.flatMap { peers[$0] }?.endpoint ?? p.endpoint)?.site
     }
@@ -310,6 +310,7 @@ extension MeshNode {
                 if peers[key] == nil { return }
                 continue
             }
+            if archive.server { archive.offerCredit.refund(key, 2, now: now) }
             let fetched = archive.fetches.removeValue(forKey: slot) != nil
             if archive.server {
                 let isNew = archive.store.record(at: slot) == nil
@@ -364,6 +365,7 @@ extension MeshNode {
         archive.awaiting[key]?[slot] = nil
         archive.expected[slot] = nil
         archive.refused[slot] = env.time
+        archive.offerCredit.refund(key, 2, now: now)
         archive.sync.arrived(slot, from: key, now: now, stored: false)
     }
 
@@ -567,6 +569,8 @@ final class ArchiveRun {
     // An archive server.
     var intake: TokenBucket
     var intakeLink: RateTable<Data>
+    /// What a link may still be asked for before it sends some of it (`ArchiveBudgets.unansweredPerLink`).
+    var offerCredit: RateTable<Data>
     var serve: TokenBucket
     var serveLink: RateTable<Data>
     /// Offers waiting their turn: who from, the slots still to ask for, and the versions offered.
@@ -622,6 +626,7 @@ final class ArchiveRun {
         sendBucket = TokenBucket(rate: b.clientPacketsPerSecond, burst: max(1, b.clientPacketsPerSecond), now: now)
         intake = TokenBucket(rate: b.intakePerSecond, burst: max(1, b.intakePerSecond), now: now)
         intakeLink = RateTable(rate: b.intakePerLink, burst: max(1, b.intakePerLink), capacity: 8192)
+        offerCredit = RateTable(rate: b.forgivenPerSecond, burst: max(1, b.unansweredPerLink), capacity: 8192)
         serve = TokenBucket(rate: b.servePerSecond, burst: max(1, b.servePerSecond), now: now)
         serveLink = RateTable(rate: b.servePerLink, burst: max(1, b.servePerLink), capacity: 8192)
         let l = policy?.limits ?? ArchiveLimits()

@@ -22,6 +22,12 @@ public struct TokenBucket: Sendable {
         return true
     }
 
+    /// Puts tokens back, to at most a full bucket.
+    public mutating func refund(_ cost: Double, now: Double) {
+        refill(now)
+        tokens = min(burst, tokens + cost)
+    }
+
     /// Full again: nothing has been taken for a while, so the bucket carries no information worth keeping.
     public func isFull(now: Double) -> Bool { tokens + max(now - at, 0) * rate >= burst }
 
@@ -67,6 +73,9 @@ public struct RateTable<Key: Hashable & Sendable>: Sendable {
         guard var b = buckets[key] else { return true }
         return b.take(now: now)
     }
+
+    /// Puts `key`'s tokens back, to at most a full bucket.
+    public mutating func refund(_ key: Key, _ cost: Double, now: Double) { buckets[key]?.refund(cost, now: now) }
 
     /// Drops buckets that have refilled (call now and then).
     public mutating func tidy(now: Double) { buckets = buckets.filter { !$0.value.isFull(now: now) } }
