@@ -43,7 +43,7 @@ public struct ArchiveLimits: Sendable {
     /// The most an exempt writer (`ArchivePolicy.exempt`) may fill: a tally server writes one per course, map and
     /// rider with results, and one a day for its chain. Still a bound, so a trusted key gone wrong can't fill the disk.
     public var perExempt = 2_000_000
-    /// The most new slots a day a server fills from devices at any one place (an IPv4 address, an IPv6 /64: a home, or a
+    /// The most new slots a day a server fills from devices at any one place (an IPv4 address, an IPv6 /48: a home, or a
     /// mobile network's riders), and with records copied from the archive servers
     /// at one that its operator named (`MeshConfig.archivePeers`; any other's count as a device's). Keys cost little to make, so
     /// `perWriter` alone doesn't stop one machine filling a ledger.

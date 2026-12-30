@@ -222,7 +222,7 @@ extension MeshNode {
     var observerCap: Int { card.role == .relay ? config.maxObservers * 4 : config.maxObservers }
 
     /// Whether a relay node has room for another link, to a peer at `ep` (nil: through a relay). Its links stop at
-    /// `MeshConfig.maxLinks`. Once three quarters are taken, one place (an IPv4 address, an IPv6 /64) that already has a
+    /// `MeshConfig.maxLinks`. Once three quarters are taken, one place (an IPv4 address, an IPv6 /48) that already has a
     /// quarter of them gets no more, so nobody can fill the rest from one machine. A bot fleet, or the riders behind one
     /// mobile network's address, stay well under that, and a link that's made is never dropped for it. (A rider's node
     /// has its own rules: `receiveHello`, `chooseWanted`.)
@@ -232,7 +232,7 @@ extension MeshNode {
         for k in linkedKeys {
             guard let p = peers[k], !p.isObserver else { continue }
             links += 1
-            if let ep, p.relay == nil, p.endpoint?.site == ep.site { here += 1 }
+            if let ep, p.relay == nil, p.endpoint?.area == ep.area { here += 1 }
         }
         guard links < config.maxLinks else { return false }
         return links < config.maxLinks * 3 / 4 || here < max(config.maxLinks / 4, 32)

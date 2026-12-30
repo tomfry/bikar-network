@@ -216,7 +216,7 @@ extension MeshNode {
     /// anyone having a free seat, nor takes an address below half.
     private func seatToFree(for key: Data, now: Double) -> Data? {
         guard seats.count == seatCount else { return nil }
-        func site(_ k: Data) -> Endpoint? { peers[k]?.endpoint?.site }
+        func site(_ k: Data) -> Endpoint? { peers[k]?.endpoint?.area }
         let idle = seats.filter { now - $0.value.lastCarriedAt >= RelaySeat.idle }
         if let longest = idle.min(by: { $0.value.lastCarriedAt < $1.value.lastCarriedAt })?.key { return longest }
         let bySite = Dictionary(grouping: seats.keys, by: site)

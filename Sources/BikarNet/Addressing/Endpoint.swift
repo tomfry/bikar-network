@@ -89,6 +89,11 @@ public struct Endpoint: Hashable, Sendable, Comparable, CustomStringConvertible 
     /// one phone). For limiting how much one place can ask of us, whatever ports it uses.
     public var site: Endpoint { isV4 ? Endpoint(high: high, low: low, port: 0) : Endpoint(high: high, low: 0, port: 0) }
 
+    /// The network it's in, for sharing out what's scarce (links, relay seats, a ledger's day): the IPv4 address, or an IPv6
+    /// address's /48, which one customer can hold whole, all 65,536 /64s of it. A mobile network's riders may share one,
+    /// as they do an IPv4 address.
+    public var area: Endpoint { isV4 ? site : Endpoint(high: high & ~0xFFFF, low: 0, port: 0) }
+
     public var isLoopback: Bool {
         if let ip = v4 { return ip >> 24 == 127 }
         return high == 0 && low == 1

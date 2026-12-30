@@ -183,7 +183,7 @@ extension MeshNode {
     /// Where a peer's records come from, for its day's allowance (a peer behind a relay counts as the relay's place).
     func place(of key: Data) -> Endpoint? {
         guard let p = peers[key] else { return nil }
-        return (p.relay.flatMap { peers[$0] }?.endpoint ?? p.endpoint)?.site
+        return (p.relay.flatMap { peers[$0] }?.endpoint ?? p.endpoint)?.area
     }
 
     /// An archive server the operator named (`MeshConfig.archivePeers`): its greeting's word alone gets it no more than a

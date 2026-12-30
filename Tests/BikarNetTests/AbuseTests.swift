@@ -214,4 +214,34 @@ final class AbuseTests: XCTestCase {
         let took = sim.run(until: { late.items.get.count == 300 }, limit: 120, "every message, though it has met none of their writers")
         print("a late joiner with one link had 300 messages by 300 writers in \(took) s")
     }
+
+    // MARK: One customer's addresses
+
+    func testOneIPv6NetworkIsOnePlaceHoweverManyAddressesItUses() throws {
+        let sim = SimNet()
+        defer { sim.stop() }
+        let relay = try sim.add("relay", role: .relay) { $0.maxLinks = 1000; $0.relayBudget = 16 * 8000 }
+        let n = relay.node, now = sim.clock.t
+        // Each at a /64 of its own, all in one /48.
+        func theirs(_ i: Int) -> Endpoint { Endpoint(high: 0x2001_0DB8_0007_0000 | UInt64(i), low: 1, port: 6881) }
+        func link(_ ep: Endpoint) -> Data {
+            var p = MeshNode.Peer(key: randomKey(), source: "test", firstSeen: now)
+            p.linked = true
+            p.endpoint = ep
+            p.endpointProved = true
+            p.lastHeard = now
+            n.peers[p.key] = p
+            n.setLinked(p.key, true)
+            return p.key
+        }
+        sim.queue.sync {
+            let held = (0..<750).map { link(theirs($0)) }
+            XCTAssertFalse(n.hasRoom(for: theirs(5000)), "three quarters full, a network with a quarter of the links gets no more")
+            XCTAssert(n.hasRoom(for: Endpoint(high: 0x2001_0DB8_0008_0000, low: 1, port: 6881)), "and there's room for its neighbour")
+            XCTAssert(n.hasRoom(for: Endpoint(v4: 0x2D43_0000, port: 1)))
+            for k in held.prefix(16) { n.seats[k] = RelaySeat(allowance: 8000, now: now) }
+            for i in 0..<20 { n.receiveRelayRequest(from: link(Endpoint(v4: 0x2D41_0000 + UInt32(i), port: 6881))) }
+            XCTAssertEqual(n.seats.keys.filter { n.peers[$0]?.endpoint?.isV4 == true }.count, 8, "half the seats go to riders from elsewhere")
+        }
+    }
 }
