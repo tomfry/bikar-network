@@ -1,0 +1,44 @@
+[Unit]
+Description=Bikar network relay
+Documentation=https://www.bikar.app/network
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Its other options (--name, --relay-kbps, --archive…) are in /etc/default/bikar-relay, which updating leaves alone:
+#   BIKAR_RELAY_ARGS='--relay-kbps 2048 --name "My relay"'
+EnvironmentFile=-/etc/default/bikar-relay
+# Change the port here and in the firewall rules together.
+ExecStart=/usr/local/bin/bikar-relay --port 46881 $BIKAR_RELAY_ARGS
+Restart=always
+RestartSec=5
+# Its own throwaway user, and one folder it may write (/var/lib/bikar-relay: its key, tally and network cache).
+DynamicUser=yes
+StateDirectory=bikar-relay
+StateDirectoryMode=0700
+# Nothing else: it needs UDP and its folder.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+# With --archive the ledger is held in memory: install.sh raises this to suit --archive-gb.
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
