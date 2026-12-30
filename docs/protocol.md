@@ -30,7 +30,7 @@ network names, and is listed here. Clients ignore flags and keys they don't know
 | 2.7 | 16 Nov 2026 | Fill bots (section 8.1): Bikar Servers fill a category race to 24 and the chase to 30 (riders' devices still to 12, at most 8 each); a race has 40 places, the first 20 as before; `botSlot` runs to 40; a node's card says what runs it (`node`); heats: a calendar race joined late with nobody racing it is run again for that rider from the next minute (section 7) | No packet changed. Older versions don't know heats: a heat is a race they never see (its own ID). 2.6 and earlier know places 1–20: they race a fill bot in a later place but leave it out of their standings, and their own fill bots leave a pen over 12. |
 | 2.8 | 22 Dec 2026 | Tighter defences: a link's address, new or changed, has to echo a random number before anything but pings goes there (section 4); answers to a linked peer come out of a budget, a relay node keeps to its limit of links, an idle or crowded relay seat gives way, a full store or ledger makes room fairly, items too old to count aren't passed on, only a maintainer's hide list is, and one copy of it (sections 5 to 7.6); the network clock is the median of everyone's, not half of it (section 6) | No packet changed, nor anything a node must send. Every earlier version echoes a PING, so its links are proved like any other's; it moves a link itself at once, as before. A 2.8 node goes on listing (in SUMMARY and IDS) the ids of durable items it has let go, so earlier versions don't offer them again; asked for one, it sends nothing. |
 | 2.9 | 26 Dec 2026 | Limits on what one peer can have another do (section 6.1): introductions passed on and taken, summaries and ids, greetings a relay carries, greetings sent to one host; what a relay carries is counted by relay and sender together; a HIDELIST's fields can't hold its separators (section 9) | No packet changed, nor anything an honest node sends or must send. What's over a limit is dropped and never held against the peer it came by, so an earlier relay that passes on every INTRODUCE it's asked to isn't cut off. |
-| 2.10 | 30 Dec 2026 | Tighter limits on what strangers and single peers can have a node do (section 6.1): greetings sent on a peer's word; what a relay carries (section 6) | No packet changed, nor anything an honest node sends or must send. |
+| 2.10 | 30 Dec 2026 | Tighter limits on what strangers and single peers can have a node do (section 6.1): greetings sent on a peer's word; what a relay carries (section 6); a HIDELIST entry's `note` is dropped (section 9) | No packet changed, nor anything an honest node sends or must send. |
 
 ## 1. Identity
 
@@ -852,12 +852,14 @@ to **12** (2.7; before, 12 everywhere).
 - **Hide lists.** A `HideList` is valid when its `signature` (Ed25519 over `signedBytes`) verifies against one of
   `ModerationBook.maintainerKeys`. Newer versions replace older ones.
   ```
-  {"entries": [{"action": "hideName", "key": "<64 hex>", "nameHash": "<16 hex>", "note": "…"}],
+  {"entries": [{"action": "hideName", "key": "<64 hex>", "nameHash": "<16 hex>"}],
    "issued": 1800000000, "maintainer": "<64 hex>", "signature": "<128 hex>", "version": 7,
    "maps": ["<64 hex>", …], "mapsSignature": "<128 hex>"}
   ```
   - `signedBytes` is `bikar-hidelist|<version>|<issued, whole seconds>` then `|<key>:<nameHash or empty>:<action>` for
     each entry in order, in UTF-8. `action` is `hideName` or `bar`.
+    An entry may also hold a `note` from earlier versions. Nothing signs it, so a client drops it on reading and leaves
+    it out of what it passes on (2.10).
 - **Hidden maps (2.3).** A list may also name maps riders add (section 7.3), by their whole IDs (64 lower-case hex
   digits), in `maps`, with a signature of their own: `mapsSignature`, by the same key, over `mapsSignedBytes`,
   `bikar-hidelist-maps|<version>|<issued, whole seconds>` then `|<map ID>` for each map in order. A client takes the

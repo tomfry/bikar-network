@@ -39,6 +39,26 @@ final class BikarWireTests: XCTestCase {
         XCTAssertFalse(changed.isValid(trusting: [maintainer.publicKey.hex]), "changed after it was signed")
     }
 
+    func testAHideListsNotesDontTravel() throws {
+        let maintainer = Identity.generate(bits: 4), trusted = [maintainer.publicKey.hex]
+        // Signed and written by an earlier version, notes and all, then altered on its way.
+        var list = HideList(version: 2, issued: 1_800_000_000, entries: [.init(key: "ab", action: .bar, note: "why")], signature: "", maintainer: "")
+        list.sign(by: maintainer)
+        let sent = try JSONEncoder().encode(list)
+        let altered = Data(String(decoding: sent, as: UTF8.self).replacingOccurrences(of: "why", with: "something nobody signed").utf8)
+        XCTAssertNotEqual(sent, altered)
+        for body in [sent, altered] {
+            let got = try XCTUnwrap(JSONWire.decode(HideList.self, body))
+            XCTAssert(got.isValid(trusting: trusted), "a list already signed is still believed")
+            XCTAssertEqual(got.entries.map(\.key), ["ab"])
+            XCTAssertNil(got.entries[0].note, "but not what the signature doesn't cover")
+        }
+        XCTAssertFalse(String(decoding: JSONWire.encode(list), as: UTF8.self).contains("why"), "and it's never sent")
+        // Older versions read what we send, and a maintainer's own file keeps its notes.
+        XCTAssertEqual(try JSONDecoder().decode(HideList.self, from: JSONWire.encode(list)).isValid(trusting: trusted), true)
+        XCTAssertEqual(try JSONDecoder().decode(HideList.self, from: sent).entries[0].note, "why")
+    }
+
     func testAHideListCantBeCutUpAnotherWay() throws {
         let maintainer = Identity.generate(bits: 4), trusted = [maintainer.publicKey.hex]
         let a = String(repeating: "ab", count: 32), b = String(repeating: "cd", count: 32)

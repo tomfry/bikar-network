@@ -483,6 +483,8 @@ public struct HideList: Codable, Sendable, Hashable {
         public var key: String
         public var nameHash: String?
         public var action: Action
+        /// The maintainer's own reminder of why. `signature` doesn't cover it, so it never travels: `JSONWire` leaves it
+        /// out of what it writes, and drops one it reads. (A list kept with plain `JSONEncoder` keeps its notes.)
         public var note: String?
 
         public init(key: String, nameHash: String? = nil, action: Action, note: String? = nil) {
@@ -490,6 +492,24 @@ public struct HideList: Codable, Sendable, Hashable {
             self.nameHash = nameHash
             self.action = action
             self.note = note
+        }
+
+        private enum CodingKeys: String, CodingKey { case key, nameHash, action, note }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            key = try c.decode(String.self, forKey: .key)
+            nameHash = try c.decodeIfPresent(String.self, forKey: .nameHash)
+            action = try c.decode(Action.self, forKey: .action)
+            note = decoder.userInfo[JSONWire.onTheWire] == nil ? try c.decodeIfPresent(String.self, forKey: .note) : nil
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(key, forKey: .key)
+            try c.encodeIfPresent(nameHash, forKey: .nameHash)
+            try c.encode(action, forKey: .action)
+            if encoder.userInfo[JSONWire.onTheWire] == nil { try c.encodeIfPresent(note, forKey: .note) }
         }
     }
     public var version: Int
@@ -647,11 +667,19 @@ extension HideList: Plausible {
 }
 
 public enum JSONWire {
+    /// Set while encoding or decoding for the network: what no signature covers is left out (`HideList.Entry.note`).
+    static let onTheWire = CodingUserInfoKey(rawValue: "bikar.wire")!
+
     public static func encode<T: Encodable>(_ v: T) -> Data {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
+        e.userInfo[onTheWire] = true
         return (try? e.encode(v)) ?? Data()
     }
 
-    public static func decode<T: Decodable>(_ t: T.Type, _ d: Data) -> T? { try? JSONDecoder().decode(t, from: d) }
+    public static func decode<T: Decodable>(_ t: T.Type, _ d: Data) -> T? {
+        let decoder = JSONDecoder()
+        decoder.userInfo[onTheWire] = true
+        return try? decoder.decode(t, from: d)
+    }
 }
