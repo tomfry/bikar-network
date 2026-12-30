@@ -73,4 +73,33 @@ final class AbuseTests: XCTestCase {
             XCTAssert(v.isLinked(to: m))
         }
     }
+
+    // MARK: A relay's seats
+
+    func testARelayCarriesOnlyBikarsPackets() throws {
+        let sim = SimNet()
+        defer { sim.stop() }
+        let relay = try sim.add("relay", role: .relay) { $0.relayBudget = 128 * 1024 }
+        let a = try sim.add("A", seeds: [relay]), b = try sim.add("B", seeds: [relay])
+        a.node.setLocal(channel: 1, position: 0, presence: Data("A".utf8))
+        b.node.setLocal(channel: 2, position: 0, presence: Data("B".utf8))
+        sim.run(until: { relay.isLinked(to: a) && relay.isLinked(to: b) }, limit: 5, "linked")
+        sim.queue.sync { a.node.askForSeat(relay.key, now: sim.clock.t) }
+        sim.run(1)
+        func carried(_ inner: Data) -> Int {
+            let before = sim.queue.sync { relay.node.counters.relayed }
+            for _ in 0..<10 {
+                sim.queue.sync { a.node.sendLink(.relay, b.key + inner, to: relay.key) }
+                sim.run(0.2)
+            }
+            return sim.queue.sync { relay.node.counters.relayed } - before
+        }
+        let secret = try XCTUnwrap(LinkSecret(mine: LinkExchange(), theirExchange: LinkExchange().publicKey, myID: a.key, theirID: b.key))
+        let time = UInt64(sim.clock.t * 1000)
+        XCTAssertEqual(carried(Data(repeating: 0x47, count: 700)), 0, "bytes of no kind")
+        XCTAssertEqual(carried(hello(Identity.generate(bits: 8), time: time, addresses: [])), 0, "someone else's greeting")
+        XCTAssertEqual(carried(MeshNode.sign(GossipItem(topic: 1, channel: 1, body: Data(count: 100)), identity: a.node.identity, time: time)), 0, "an item, which goes by link")
+        XCTAssertGreaterThan(carried(Wire.seal(.presence, payload: Data(count: 60), link: 9, counter: 1, secret: secret)), 0)
+        XCTAssertGreaterThan(carried(hello(a.node.identity, time: time, addresses: [])), 0)
+    }
 }

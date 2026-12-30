@@ -246,6 +246,7 @@ extension MeshNode {
         // Only for a peer linked to us directly, and never a packet that's already been carried once.
         guard relayedBy == nil, payload.count > 32 + Wire.linkHeader, payload.count <= Wire.maxPacket + 200 else { return }
         let target = Data(payload.prefix(32)), inner = Data(payload.dropFirst(32))
+        guard Self.isCarried(inner, from: key) else { return }
         guard willRelay, peers[target]?.isDirect == true else { return refuse(.notLinked, target: target, to: key) }
         let now = clock()
         // Paid for by the sender's seat. Without one, by the seat of the peer it's for, but only for what that peer
@@ -270,6 +271,14 @@ extension MeshNode {
         counters.relayed += inner.count
         lastRelayAt = now
         sendLink(.relayed, key + inner, to: target)
+    }
+
+    /// Whether a packet is one a relay carries: a link packet (whose code only the peer it's for can check), or its
+    /// sender's own greeting or answer to one.
+    static func isCarried(_ inner: Data, from key: Data) -> Bool {
+        if Wire.isLink(inner) { return true }
+        guard let env = Wire.peek(inner) else { return false }
+        return env.sender == key && (env.kind == .hello || env.kind == .welcome)
     }
 
     /// A packet from another peer, carried to us by this one.
