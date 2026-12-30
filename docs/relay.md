@@ -76,11 +76,13 @@ hand it their records, and it copies other archive servers' and they copy its.
 On a Mac (to try it): `swift build -c release --product bikar-relay` in the repository's top folder.
 
 For Linux, from a Mac: a static binary that runs on any Linux of its architecture, with nothing to install there.
-It needs the swift.org toolchain of the same version as Xcode's Swift and its Static Linux SDK:
+It needs the swift.org toolchain of the same version as Xcode's Swift and its Static Linux SDK (each version's address and
+checksum are on swift.org/install; these are 6.3.3's):
 
 ```
 # once: the toolchain (from swift.org/install/macos) and the SDK
-swift sdk install https://download.swift.org/swift-6.3.3-release/static-sdk/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
+swift sdk install https://download.swift.org/swift-6.3.3-release/static-sdk/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
+  --checksum 87c3eaf908e67c0e13a84367119e12273cec1d2cd3d81f7d74bb36722d6b607b
 # then, from the repository's top folder (BIKAR_LINUX makes BikarNet use swift-crypto in place of CryptoKit),
 # or Tools/package-relay.sh <version> for both packages:
 BIKAR_LINUX=1 TOOLCHAINS=swift swift build -c release --product bikar-relay --swift-sdk aarch64-swift-linux-musl
@@ -103,7 +105,7 @@ On Linux itself, with Swift installed (swift.org/install/linux): `swift build -c
    switch the shape to a paid one: check it says Always Free-eligible before you create it.
 4. **Copy it over and install it:**
    ```
-   scp bikar-relay -r deploy ubuntu@<address>:
+   scp -r bikar-relay deploy ubuntu@<address>:
    ssh ubuntu@<address> sudo sh deploy/install.sh
    ```
    `install.sh` puts the binary in `/usr/local/bin`, installs `deploy/bikar-relay.service` (its own throwaway user,
