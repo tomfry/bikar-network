@@ -15,8 +15,9 @@ import Foundation
 //   greeting while the node is busy, gets a 27-byte cookie instead; the greeting comes back with the cookie,
 //   which proves the sender is really at that address (as WireGuard and QUIC do). Forged addresses never come
 //   back, so they cost a hash and a tiny packet.
-// - Greetings we send to addresses that haven't answered are rate-limited too, so nobody can use introductions
-//   or peer lists to make us flood a third party.
+// - Greetings we send to addresses that haven't answered are rate-limited too: by address, by place, in all, and by the
+//   peer that named them, so what we send on one peer's word is a trickle, however many addresses its lists hold. What
+//   a stranger's greeting says of its other addresses counts for nothing until it's linked.
 // - What we send a linked peer because it asked (peer lists, messages it missed) comes out of a budget too, and an
 //   address it hasn't proved it's at gets nothing but pings (`MeshNode+Links`).
 // - Items are limited per link before their signatures are checked, and per writer once they have been (so nobody can
@@ -58,6 +59,8 @@ extension MeshNode {
         var greetOutBudget = TokenBucket(rate: 60, burst: 120, now: 0)
         /// The same by host, on the internet: a made-up peer list or DHT answer can name every port of one.
         var greetToHost = RateTable<Endpoint>(rate: 5, burst: 40, capacity: 4096)
+        /// And by who named the address: the peer that told us of its owner, or the owner, once we've been linked.
+        var greetOnWordOf = RateTable<Data>(rate: 2, burst: 120, capacity: 8192)
         /// Pings and their answers to addresses linked peers haven't proved they're at (`sendPath`).
         var pathPackets = RateTable<Endpoint>(rate: 4, burst: 8, capacity: 4096)
 
@@ -112,11 +115,11 @@ extension MeshNode {
             let scale: Double = busy ? 10 : 1
             greetBudget = TokenBucket(rate: 20 * scale, burst: 40 * scale, now: now)
             cookieBudget = TokenBucket(rate: 200 * scale, burst: 200 * scale, now: now)
-            greetOutBudget = TokenBucket(rate: 60 * scale, burst: 120 * scale, now: now)
+            // Riders greet a relay far more than it greets them.
+            greetOutBudget = TokenBucket(rate: busy ? 120 : 60, burst: busy ? 240 : 120, now: now)
             itemChecks = TokenBucket(rate: 300 * scale, burst: 600 * scale, now: now)
             answerBudget = TokenBucket(rate: 128_000 * scale, burst: 512_000 * scale, now: now)
             greetVia = RateTable(rate: 10 * scale, burst: 30 * scale, capacity: 1024)
-            greetToHost = RateTable(rate: 5 * scale, burst: 40 * scale, capacity: 4096)
             introductions = RateTable(rate: 10 * scale, burst: 100 * scale, capacity: 8192)
             cookieKeyAt = now
         }
@@ -251,15 +254,24 @@ extension MeshNode {
 
     /// Whether we may greet an address now (and if so, it's counted): not if we've greeted it (or everyone) too much
     /// lately. Asked before a greeting is signed. `proved`: it's a linked peer's own address, which is always allowed.
-    func mayGreet(_ ep: Endpoint, proved: Bool = false) -> Bool {
+    /// `onWordOf`: the peer expected there, whose addresses are only as good as the word of whoever gave them.
+    func mayGreet(_ ep: Endpoint, proved: Bool = false, onWordOf key: Data? = nil) -> Bool {
         guard !proved else { return true }
         let now = clock()
         guard defences.greetTo.take(ep, now: now), ep.isPrivate || defences.greetToHost.take(ep.site, now: now),
-              defences.greetOutBudget.take(now: now) else {
+              ep.isPrivate || wordIsGood(for: key, now: now), defences.greetOutBudget.take(now: now) else {
             defences.stats.greetingsHeld += 1
             return false
         }
         return true
+    }
+
+    /// Whether any of those who gave us a peer's addresses still has greetings to its name (and if so, one is counted):
+    /// the peers that told us of it, and itself, if it has ever been linked.
+    private func wordIsGood(for key: Data?, now: Double) -> Bool {
+        guard let key, let p = peers[key] else { return true }
+        let givers = p.via + (p.linkedAt > 0 ? [key] : [])
+        return givers.isEmpty || givers.contains { defences.greetOnWordOf.take($0, now: now) }
     }
 
     // MARK: Linked peers
@@ -385,6 +397,7 @@ extension MeshNode {
         defences.writersCatchingUp.tidy(now: now)
         defences.greetTo.tidy(now: now)
         defences.greetToHost.tidy(now: now)
+        defences.greetOnWordOf.tidy(now: now)
         defences.greetVia.tidy(now: now)
         defences.summaries.tidy(now: now)
         defences.idLists.tidy(now: now)

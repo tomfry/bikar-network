@@ -100,7 +100,7 @@ extension MeshNode {
         guard transport.reach.canReach(ep) else { return true }
         let p = key.flatMap { peers[$0] }
         let proved = p?.isProved(at: ep) ?? false
-        guard mayGreet(ep, proved: proved) else { return false }
+        guard mayGreet(ep, proved: proved, onWordOf: key) else { return false }
         let x = key.map(sessionExchange) ?? exchange
         let full = key.map { cardGoes(to: $0, proved: proved) } ?? false
         let hello = makeHello(padded: true, cookie: heldCookie(for: ep), exchange: x, full: full, to: ep)
@@ -120,7 +120,7 @@ extension MeshNode {
         var plain: [[Bool]: Data] = [:]
         for ep in targets {
             let proved = p.isProved(at: ep)
-            guard mayGreet(ep, proved: proved) else { continue }
+            guard mayGreet(ep, proved: proved, onWordOf: key) else { continue }
             let full = cardGoes(to: key, proved: proved)
             let hello: Data
             if let c = heldCookie(for: ep) { hello = makeHello(padded: true, cookie: c, exchange: x, full: full, to: ep) } else {
@@ -280,7 +280,13 @@ extension MeshNode {
             p.channel = h.channel
             if let pos = h.position { p.position = pos }
             // A linked peer's address moves only when it proves a new one: a greeting replayed from elsewhere adds nothing.
-            merge((relayedBy == nil && !p.linked ? [ep] : []) + h.addresses, into: &p, fromLAN: relayedBy == nil && ep.isPrivate)
+            let fromLAN = relayedBy == nil && ep.isPrivate
+            if p.linked {
+                merge(h.addresses, into: &p, fromLAN: fromLAN)
+            } else {
+                p.claimed = h.addresses.filter { fromLAN || !$0.isPrivate }
+                if relayedBy == nil { merge([ep], into: &p, fromLAN: fromLAN) }
+            }
         }
         let theirLink = Handshake.linkID(salt: h.linkSalt, receiver: key, sender: identity.publicKey)
         if p.linked, p.theirExchange != h.exchange || p.secretMine != mine.publicKey {
@@ -513,6 +519,8 @@ extension MeshNode {
             p.linked = true
             p.linkedAt = now
             p.attempts = 0
+            merge(p.claimed, into: &p)
+            p.claimed = []
         }
         peers[key] = p
         setLinked(key, true)
@@ -725,7 +733,8 @@ extension MeshNode {
                     for ep in p.candidates.filter({ transport.reach.canReach($0) }).prefix(4) { sendHello(to: ep, peer: key) }
                     if let intro = p.via.first(where: { peers[$0]?.isDirect == true }) { sendLink(.introduce, key, to: intro) }
                 }
-            } else if p.wanted, now >= p.nextTry {
+            } else if p.wanted, now >= p.nextTry, p.linkedAt > 0 || !p.via.isEmpty {
+                // (Not a peer known only from its own greeting: it has our answer, and greets again if it wants us.)
                 guard p.attempts < 10 else {
                     p.wanted = false
                     p.attempts = 0

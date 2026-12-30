@@ -30,6 +30,7 @@ network names, and is listed here. Clients ignore flags and keys they don't know
 | 2.7 | 16 Nov 2026 | Fill bots (section 8.1): Bikar Servers fill a category race to 24 and the chase to 30 (riders' devices still to 12, at most 8 each); a race has 40 places, the first 20 as before; `botSlot` runs to 40; a node's card says what runs it (`node`); heats: a calendar race joined late with nobody racing it is run again for that rider from the next minute (section 7) | No packet changed. Older versions don't know heats: a heat is a race they never see (its own ID). 2.6 and earlier know places 1–20: they race a fill bot in a later place but leave it out of their standings, and their own fill bots leave a pen over 12. |
 | 2.8 | 22 Dec 2026 | Tighter defences: a link's address, new or changed, has to echo a random number before anything but pings goes there (section 4); answers to a linked peer come out of a budget, a relay node keeps to its limit of links, an idle or crowded relay seat gives way, a full store or ledger makes room fairly, items too old to count aren't passed on, only a maintainer's hide list is, and one copy of it (sections 5 to 7.6); the network clock is the median of everyone's, not half of it (section 6) | No packet changed, nor anything a node must send. Every earlier version echoes a PING, so its links are proved like any other's; it moves a link itself at once, as before. A 2.8 node goes on listing (in SUMMARY and IDS) the ids of durable items it has let go, so earlier versions don't offer them again; asked for one, it sends nothing. |
 | 2.9 | 26 Dec 2026 | Limits on what one peer can have another do (section 6.1): introductions passed on and taken, summaries and ids, greetings a relay carries, greetings sent to one host; what a relay carries is counted by relay and sender together; a HIDELIST's fields can't hold its separators (section 9) | No packet changed, nor anything an honest node sends or must send. What's over a limit is dropped and never held against the peer it came by, so an earlier relay that passes on every INTRODUCE it's asked to isn't cut off. |
+| 2.10 | 30 Dec 2026 | Tighter limits on what strangers and single peers can have a node do (section 6.1): greetings sent on a peer's word | No packet changed, nor anything an honest node sends or must send. |
 
 ## 1. Identity
 
@@ -449,7 +450,8 @@ The bot fields:
 ### 6.1 Defences
 
 Every limit below is enforced by every node, so nobody has to trust anyone else to do it. Phones use the figures
-given; relay nodes and monitors, which meet far more peers, allow ten times as many greetings and item checks.
+given; relay nodes and monitors, which meet far more peers, answer ten times as many greetings, send twice as many, and
+allow ten times as many item checks.
 
 - **Greetings from strangers** (`MeshNode+Guard`). Cheap checks first: the network name and the proof of work
   (one hash), then at most 6 greetings in a burst and 1 a second per address, and 60 and 20 a second per IPv4 address or
@@ -469,9 +471,12 @@ given; relay nodes and monitors, which meet far more peers, allow ten times as m
   the internet can have a node greet machines on its own network.
 - **Greetings we send** to an address that isn't a linked peer's: at most 5 in a burst and 1 a second per address,
   40 and 5 to any one IPv4 address or IPv6 /64 on the internet, whatever the ports (2.9), and 120 in a burst and 60 a
-  second in all, checked before anything is signed. At most 64 addresses of one such place are tried at a time. Answers to cookies count too. So no
-  peer list, introduction or forged cookie can make a node flood a third party. Nor can a linked peer: an address it
-  hasn't proved gets only pings (section 4).
+  second in all, checked before anything is signed. At most 64 addresses of one such place are tried at a time. Answers to cookies count too.
+  An address known only from what a peer said (a peer list, an introduction, or a linked peer's own greeting) also counts
+  against whoever said it: 120 in a burst and 2 a second for each peer's word (2.10). The addresses a stranger's HELLO
+  gives for itself are kept until it's linked and not greeted before, and a peer known only from its own HELLO is
+  answered, never greeted (2.10). So what a node can be made to send a third party is a trickle. Nor can a linked peer
+  aim its link at anyone: an address it hasn't proved gets only pings (section 4).
 - **Answers to a linked peer** (2.8): IDS and the items sent for IDS and WANT come out of 128 KB in a burst and 32 KB a
   second per link, and 512 KB and 128 KB a second in all (ten times that in all on a relay node or monitor). What's over
   is asked for again at the next SUMMARY. An id named twice in a WANT is answered once. GETPEERS is answered 3 times in

@@ -132,6 +132,9 @@ public final class MeshNode: @unchecked Sendable {
         var relays = false
         /// Where it might be reached, best first.
         var candidates: [Endpoint] = []
+        /// Other addresses its greetings gave for itself, before the link was made. Only its word: they join `candidates`
+        /// once it's linked, so a stranger's greeting can't have us greet anyone else.
+        var claimed: [Endpoint] = []
         /// Where it is reached: an address a genuine packet of its came from.
         var endpoint: Endpoint?
         /// It has shown, this session, that it receives what's sent to `endpoint` (see `heard`). Until then nothing goes

@@ -238,6 +238,7 @@ final class HardeningTests: XCTestCase {
             for i in 0..<6000 {
                 var p = MeshNode.Peer(key: randomKey(), source: "test", firstSeen: sim.clock.t)
                 p.wanted = true
+                p.via = [v.key]
                 p.attempts = 3
                 p.channel = 1
                 p.position = Float(i % 500)
